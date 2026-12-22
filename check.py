@@ -1,32 +1,40 @@
 """Sanity checks for RESEARCH.md (n = 2r+h). Standard library only."""
 import random
 from itertools import combinations
+from fractions import Fraction
 def cubic(n, rnd):
+    """random loopless cubic multigraph as a list of edges"""
     while True:
         p = [v for v in range(n) for _ in range(3)]; rnd.shuffle(p)
-        E = {tuple(sorted(p[i:i+2])) for i in range(0, 3*n, 2)}
-        if len(E) == 3*n//2 and all(a != b for a, b in E): return sorted(E)
-rnd = random.Random(714); tri = 0
-for _ in range(400):
-    n = rnd.choice([4, 6, 8, 10, 14, 20]); E = cubic(n, rnd)
-    A = [set() for _ in range(n)]
-    for a, b in E: A[a].add(b); A[b].add(a)
-    w = {e: rnd.randrange(50) for e in E}; g = lambda a, b: w[min(a, b), max(a, b)]
-    W = [sum(g(v, u) for u in A[v]) for v in range(n)]; N = sum(w.values())
-    def out(X): return len(set().union(*(A[v] for v in X))-set(X))
-    def touch(X): return sum(z for (a, b), z in w.items() if a in X or b in X)
-    S4 = S5 = S6 = 0
-    for a, b in E:
-        f = W[a]+W[b]-g(a, b); S4 += f; assert out((a, b)) <= 4 and f == touch((a, b))
-    for v in range(n):
-        for a, b in combinations(A[v], 2):
-            f = W[a]+W[v]+W[b]-g(v, a)-g(v, b); S5 += f; k = b in A[a]; tri += k
-            assert out((a, v, b)) <= 5-2*k and f == touch((a, v, b))+(g(a, b) if k else 0)
-        f = sum(W[a] for a in A[v]); S6 += f; X = (v, *A[v])
-        D = [(a, b) for a, b in combinations(A[v], 2) if b in A[a]]
-        assert out(X) <= 6-2*len(D) and f == touch(X)+sum(g(a, b) for a, b in D)
-    assert (S4, S5, S6) == (5*N, 14*N, 6*N)
-print("Step 4 sums and counts ok; triangles met:", tri)
+        E = [(p[i], p[i+1]) for i in range(0, 3*n, 2)]
+        if all(a != b for a, b in E): return E
+rnd = random.Random(714); rep = walks = 0
+for trial in range(150):
+    n = rnd.choice([2, 4, 6, 8, 10, 14]); E = cubic(n, rnd); m = len(E); t0 = n//2
+    w = [rnd.randrange(50) for _ in E]; N = sum(w)
+    at = [[i for i in range(m) if v in E[i]] for v in range(n)]
+    W = [sum(w[i] for i in at[v]) for v in range(n)]
+    other = lambda i, v: E[i][0]+E[i][1]-v
+    cur = [((v,), ()) for v in range(n)]
+    for k in range(1, 8):
+        tot = 0
+        for V, D in cur:
+            phi = sum(W[v] for v in V)-sum(w[i] for i in D); tot += phi; walks += 1
+            b = 1
+            while b < k and V[b] not in V[:b]: b += 1
+            A = set(V[:b]); inside = [i for i in range(m) if E[i][0] in A and E[i][1] in A]
+            chords = [i for i in inside if i not in D[:b-1]]; c = len(chords)
+            assert len(inside) == b-1+c
+            value = sum(w[i] for i in range(m) if E[i][0] in A or E[i][1] in A)
+            cost = len({other(i, v) for v in A for i in at[v]}-A); assert cost <= b+2-2*c
+            if b == k: assert phi == value+sum(w[i] for i in chords)
+            else:
+                rep += 1; assert V[b] in A and D[b-1] in chords
+                u = sum(W[v] for v in V[b:])-sum(w[i] for i in D[b:])
+                assert phi == value+sum(w[i] for i in chords)-w[D[b-1]]+u
+        assert Fraction(tot, len(cur)) == Fraction((2*k+1)*N, 3*t0)
+        cur = [(V+(other(i, V[-1]),), D+(i,)) for V, D in cur for i in at[V[-1]] if not D or i != D[-1]]
+print("walks tested:", walks, "with a repeated vertex:", rep)
 hea = [(i, (i+1) % 14) for i in range(14)]+[(i, (i+5) % 14) for i in range(0, 14, 2)]
 tc = [(i, (i+1) % 30) for i in range(30)]+[(i, (i+[-13, -9, 7, -7, 9, 13][i % 6]) % 30) for i in range(30)]
 tc = sorted({tuple(sorted(e)) for e in tc}); assert len(tc) == 45   # Tutte-Coxeter graph, girth 8
